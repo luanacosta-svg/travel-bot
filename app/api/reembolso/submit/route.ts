@@ -24,8 +24,9 @@ export async function POST(req: NextRequest) {
       const file = formData.get(`file_${i}`) as File | null;
       if (file && file.size > 0) {
         try {
-          // sem limite de tamanho individual — aceita qualquer comprovante
-          receiptFile = await saveUploadedFile(file, `reimb-${id}`, Infinity);
+          // 25 MB por comprovante: generoso para fotos/PDFs, mas protege a
+          // instância de 512 MB do Render (já reiniciou por falta de memória)
+          receiptFile = await saveUploadedFile(file, `reimb-${id}`, 25 * 1024 * 1024);
         } catch (e) {
           const msg = e instanceof Error ? e.message : "Arquivo inválido";
           return NextResponse.json(

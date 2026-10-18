@@ -35,8 +35,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Máximo de 20 arquivos por vez" }, { status: 400 });
     }
 
-    const results = await Promise.all(
-      files.map(async (file) => {
+    // Processa um arquivo por vez: a conversão HEIC + base64 usa muita memória,
+    // e em paralelo já estourou o limite de 512 MB da instância (restart do Render).
+    const results = [];
+    for (const file of files) {
+      results.push(await (async () => {
         try {
           // A3: valida tamanho e magic bytes antes de enviar para a API
           if (file.size > MAX_FILE_SIZE) {
@@ -102,8 +105,8 @@ Responda APENAS com o JSON, sem explicações. Se não conseguir ler algum campo
           console.error(`Erro ao processar ${file.name}:`, err);
           return { fileName: file.name, ok: false, data: { valor: null, data: null, descricao: file.name, estabelecimento: null, categoria: "Outro" } };
         }
-      })
-    );
+      })());
+    }
 
     return NextResponse.json({ results });
   } catch (err) {
