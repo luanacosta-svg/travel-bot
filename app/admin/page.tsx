@@ -34,7 +34,7 @@ const INV_STATUS: Record<string, { label: string; color: string }> = {
 
 type Tab = "travels" | "reimbursements" | "invoices";
 type PayFilter = "all" | "topay" | "paid";
-type SortKey = "date_desc" | "date_asc" | "amount_desc" | "amount_asc";
+type SortKey = "date_desc" | "date_asc" | "amount_desc" | "amount_asc" | "person";
 
 const MONTH_NAMES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 
@@ -226,8 +226,14 @@ export default function AdminPage() {
     return true;
   }
 
-  function applySort<T extends { createdAt: string }>(items: T[], getAmount?: (item: T) => number): T[] {
+  function applySort<T extends { createdAt: string; requester: { name: string } }>(items: T[], getAmount?: (item: T) => number): T[] {
     return [...items].sort((a, b) => {
+      // Agrupa por pessoa (A–Z); dentro da pessoa, mais recentes primeiro
+      if (sort === "person") {
+        const byName = a.requester.name.localeCompare(b.requester.name, "pt-BR", { sensitivity: "base" });
+        if (byName !== 0) return byName;
+        return b.createdAt.localeCompare(a.createdAt);
+      }
       if (sort === "date_desc") return b.createdAt.localeCompare(a.createdAt);
       if (sort === "date_asc")  return a.createdAt.localeCompare(b.createdAt);
       if (getAmount) {
@@ -562,6 +568,7 @@ export default function AdminPage() {
               <option value="date_asc">↑ Mais antigos</option>
               <option value="amount_desc">↓ Maior valor</option>
               <option value="amount_asc">↑ Menor valor</option>
+              <option value="person">👤 Por pessoa (A–Z)</option>
             </select>
             <button onClick={handleExport} className="text-sm text-green-600 hover:text-green-700 font-medium border border-green-200 rounded-lg px-3 py-1.5 transition">
               ↓ Exportar CSV
