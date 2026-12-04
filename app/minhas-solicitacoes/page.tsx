@@ -1,7 +1,7 @@
 "use client";
 export const dynamic = "force-dynamic";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import Header from "@/components/Header";
@@ -264,12 +264,38 @@ function TravelCard({ req, onDelete }: { req: TravelRequest; onDelete: () => voi
 function ReimbursementCard({ req, onDelete }: { req: ReimbursementRequest; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadMsg, setUploadMsg] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   const s = STATUS_LABEL[req.status];
   const sc = STATUS_COLOR[req.status];
 
   async function handleDelete() {
     await fetch(`/api/reembolso/${req.id}`, { method: "DELETE" });
     onDelete();
+  }
+
+  async function handleUpload(file: File | null) {
+    if (!file) return;
+    setUploading(true);
+    setUploadMsg("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`/api/reembolso/${req.id}/upload`, { method: "POST", body: fd });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setUploadMsg("✅ Comprovante anexado!");
+        onDelete(); // recarrega a lista
+      } else {
+        setUploadMsg(d.error ?? "Erro ao anexar. Tente novamente.");
+      }
+    } catch {
+      setUploadMsg("Erro de conexão. Tente novamente.");
+    } finally {
+      setUploading(false);
+      setTimeout(() => setUploadMsg(""), 5000);
+    }
   }
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex">
@@ -297,6 +323,26 @@ function ReimbursementCard({ req, onDelete }: { req: ReimbursementRequest; onDel
         <div className="border-t border-slate-100 px-5 pb-5 pt-4 space-y-2 text-sm">
           <p><span className="text-slate-400">Categoria:</span> <span className="capitalize">{req.expense.category}</span></p>
           <p><span className="text-slate-400">Valor:</span> <span className="font-semibold">{formatCurrency(req.expense.amount)}</span></p>
+
+          {/* Comprovante: mostra status e permite anexar/trocar enquanto pendente */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-slate-400">Comprovante:</span>
+            {req.expense.receiptFile
+              ? <span className="text-green-600 font-medium">✓ anexado</span>
+              : <span className="text-amber-600 font-medium">nenhum</span>}
+            {req.status === "pending" && (
+              <>
+                <input ref={fileRef} type="file" accept="image/*,.pdf" className="hidden"
+                  onChange={(e) => handleUpload(e.target.files?.[0] ?? null)} />
+                <button type="button" disabled={uploading}
+                  onClick={() => fileRef.current?.click()}
+                  className="text-xs font-medium text-orange-500 hover:text-orange-600 border border-orange-200 bg-orange-50 rounded-lg px-3 py-1.5 transition disabled:opacity-50">
+                  {uploading ? "Enviando..." : req.expense.receiptFile ? "📎 Trocar comprovante" : "📎 Anexar comprovante"}
+                </button>
+              </>
+            )}
+          </div>
+          {uploadMsg && <p className={`text-xs font-medium ${uploadMsg.startsWith("✅") ? "text-green-600" : "text-red-500"}`}>{uploadMsg}</p>}
           {req.paymentDueDate && req.status !== "paid" && (
             <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 flex items-center gap-2">
               <span className="text-blue-500">📅</span>
