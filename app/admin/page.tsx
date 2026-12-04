@@ -33,7 +33,7 @@ const INV_STATUS: Record<string, { label: string; color: string }> = {
 };
 
 type Tab = "travels" | "reimbursements" | "invoices";
-type PayFilter = "all" | "topay" | "paid";
+type PayFilter = "all" | "pending" | "topay" | "paid";
 type SortKey = "date_desc" | "date_asc" | "amount_desc" | "amount_asc" | "person";
 
 const MONTH_NAMES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
@@ -252,6 +252,7 @@ export default function AdminPage() {
 
   const filteredReimb = useMemo(() => {
     let items = reimbursements.filter((r) => matchesFilter(r.requester.name, r.requester.email, r.createdAt));
+    if (payFilter === "pending") items = items.filter((r) => r.status === "pending");
     if (payFilter === "topay") items = items.filter((r) => r.status === "approved");
     if (payFilter === "paid")  items = items.filter((r) => r.status === "paid");
     return applySort(items, (r) => r.expense.amount);
@@ -260,6 +261,7 @@ export default function AdminPage() {
 
   const filteredInv = useMemo(() => {
     let items = invoices.filter((i) => matchesFilter(i.requester.name, i.requester.email, i.createdAt));
+    if (payFilter === "pending") items = items.filter((i) => i.status === "pending");
     if (payFilter === "topay") items = items.filter((i) => i.status === "received");
     if (payFilter === "paid")  items = items.filter((i) => i.status === "paid");
     return applySort(items, (i) => i.invoice.amount);
@@ -474,11 +476,11 @@ export default function AdminPage() {
         {/* Filtro A pagar / Pago */}
         {(tab === "reimbursements" || tab === "invoices") && (
           <div className="flex gap-2 mb-4">
-            {(["all", "topay", "paid"] as PayFilter[]).map((f) => {
-              const labels: Record<PayFilter, string> = { all: "Todos", topay: "A pagar", paid: "Pagos" };
+            {(["all", "pending", "topay", "paid"] as PayFilter[]).map((f) => {
+              const labels: Record<PayFilter, string> = { all: "Todos", pending: "⏳ Pendentes", topay: "A pagar", paid: "Pagos" };
               const counts: Record<PayFilter, number> = tab === "reimbursements"
-                ? { all: reimbursements.length, topay: toPayReimb, paid: reimbursements.filter((r) => r.status === "paid").length }
-                : { all: invoices.length,       topay: toPayInv,   paid: invoices.filter((i) => i.status === "paid").length };
+                ? { all: reimbursements.length, pending: reimbursements.filter((r) => r.status === "pending").length, topay: toPayReimb, paid: reimbursements.filter((r) => r.status === "paid").length }
+                : { all: invoices.length,       pending: invoices.filter((i) => i.status === "pending").length,       topay: toPayInv,   paid: invoices.filter((i) => i.status === "paid").length };
               return (
                 <button key={f} onClick={() => setPayFilter(f)}
                   className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all border ${payFilter === f ? "bg-orange-500 text-white border-orange-500" : "bg-white text-slate-600 border-slate-200 hover:border-orange-300"}`}>
@@ -535,7 +537,8 @@ export default function AdminPage() {
               <span>
                 {filteredReimb.length} item(ns) · Total: <span className="font-semibold text-slate-800">{formatCurrency(reimbTotal)}</span>
                 {payFilter === "all" && (
-                  <> · A pagar: <span className="font-semibold text-blue-700">{formatCurrency(reimbursements.filter(r => r.status === "approved").reduce((s,r) => s + r.expense.amount, 0))}</span>
+                  <> · Pendentes: <span className="font-semibold text-amber-700">{formatCurrency(reimbursements.filter(r => r.status === "pending").reduce((s,r) => s + r.expense.amount, 0))}</span>
+                   · A pagar: <span className="font-semibold text-blue-700">{formatCurrency(reimbursements.filter(r => r.status === "approved").reduce((s,r) => s + r.expense.amount, 0))}</span>
                    · Pagos: <span className="font-semibold text-green-700">{formatCurrency(reimbursements.filter(r => r.status === "paid").reduce((s,r) => s + r.expense.amount, 0))}</span></>
                 )}
               </span>
@@ -544,7 +547,8 @@ export default function AdminPage() {
               <span>
                 {filteredInv.length} item(ns) · Total: <span className="font-semibold text-slate-800">{formatCurrency(invTotal)}</span>
                 {payFilter === "all" && (
-                  <> · A pagar: <span className="font-semibold text-blue-700">{formatCurrency(invoices.filter(i => i.status === "received").reduce((s, i) => s + i.invoice.amount, 0))}</span>
+                  <> · Pendentes: <span className="font-semibold text-amber-700">{formatCurrency(invoices.filter(i => i.status === "pending").reduce((s, i) => s + i.invoice.amount, 0))}</span>
+                   · A pagar: <span className="font-semibold text-blue-700">{formatCurrency(invoices.filter(i => i.status === "received").reduce((s, i) => s + i.invoice.amount, 0))}</span>
                    · Pagas: <span className="font-semibold text-green-700">{formatCurrency(invoices.filter(i => i.status === "paid").reduce((s, i) => s + i.invoice.amount, 0))}</span></>
                 )}
               </span>
