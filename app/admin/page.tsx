@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import Header from "@/components/Header";
 import StatusBadge, { getStatusBorder } from "@/components/StatusBadge";
 import type { TravelRequest, ReimbursementRequest, InvoiceUpload } from "@/types";
+import { receiptList } from "@/lib/receipts";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", {
@@ -783,14 +784,27 @@ function ReimbursementCard({ req, onUpdate, nested, selected, onToggle }: {
   // Pagos também são selecionáveis (para gerar PDF); ações em lote ignoram pagos no servidor
   const canSelect = true;
 
-  async function handleUpload(file: File) {
+  async function handleUpload(files: FileList) {
     setUploading(true);
     const fd = new FormData();
-    fd.append("file", file);
+    for (const file of Array.from(files)) fd.append("file", file);
     await fetch(`/api/reembolso/${req.id}/upload`, { method: "POST", body: fd });
     setUploading(false);
     onUpdate();
   }
+
+  async function handleRemoveReceipt(filename: string) {
+    setUploading(true);
+    await fetch(`/api/reembolso/${req.id}/upload`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename }),
+    });
+    setUploading(false);
+    onUpdate();
+  }
+
+  const receipts = receiptList(req.expense);
 
   async function updateStatus(status: string) {
     setSaving(true);
@@ -849,17 +863,21 @@ function ReimbursementCard({ req, onUpdate, nested, selected, onToggle }: {
             </div>
 
             <div className="flex items-center gap-3 flex-wrap">
-              {req.expense.receiptFile && (
-                <a href={`/api/files/${req.expense.receiptFile}`} target="_blank" rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 text-sm text-orange-500 hover:text-orange-600 font-medium">
-                  📎 Ver comprovante
-                </a>
-              )}
+              {receipts.map((f, i) => (
+                <span key={f} className="inline-flex items-center gap-1.5">
+                  <a href={`/api/files/${f}`} target="_blank" rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-sm text-orange-500 hover:text-orange-600 font-medium">
+                    📎 {receipts.length > 1 ? `Comprovante ${i + 1}` : "Ver comprovante"}
+                  </a>
+                  <button type="button" disabled={uploading} onClick={() => handleRemoveReceipt(f)}
+                    className="text-xs text-red-400 hover:text-red-600 disabled:opacity-50" title="Remover este anexo">✕</button>
+                </span>
+              ))}
               <label className={`inline-flex items-center gap-1.5 text-sm font-medium cursor-pointer border rounded-lg px-3 py-1.5 transition ${uploading ? "text-slate-400 border-slate-200" : "text-blue-600 border-blue-200 hover:bg-blue-50"}`}>
-                {uploading ? "Enviando..." : req.expense.receiptFile ? "🔄 Substituir comprovante" : "📎 Anexar comprovante"}
-                <input type="file" accept="image/*,.pdf" className="hidden"
+                {uploading ? "Enviando..." : "📎 Adicionar comprovante"}
+                <input type="file" accept="image/*,.pdf" multiple className="hidden"
                   disabled={uploading}
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleUpload(f); e.target.value = ""; }} />
+                  onChange={(e) => { if (e.target.files?.length) handleUpload(e.target.files); e.target.value = ""; }} />
               </label>
             </div>
 

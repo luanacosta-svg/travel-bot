@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/adminAuth";
 import { getAllReimbursements } from "@/lib/reimbursementStore";
 import { getFilePath, fileExists } from "@/lib/fileUpload";
+import { receiptList } from "@/lib/receipts";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import fs from "fs";
 
@@ -84,7 +85,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     page.drawText(catText, { x: cols.cat, y: y + 5, size: 9, font: fontRegular, color: rgb(0.12, 0.18, 0.27) });
     page.drawText(item.expense.date, { x: cols.date, y: y + 5, size: 9, font: fontRegular, color: rgb(0.12, 0.18, 0.27) });
     page.drawText(fmt(item.expense.amount), { x: cols.amt, y: y + 5, size: 9, font: fontBold, color: rgb(0.12, 0.18, 0.27) });
-    page.drawText(item.expense.receiptFile ? "Sim" : "—", { x: cols.file, y: y + 5, size: 9, font: fontRegular, color: item.expense.receiptFile ? rgb(0.13, 0.55, 0.13) : rgb(0.6, 0.6, 0.6) });
+    const nFiles = receiptList(item.expense).length;
+    page.drawText(nFiles > 1 ? `Sim (${nFiles})` : nFiles === 1 ? "Sim" : "—", { x: cols.file, y: y + 5, size: 9, font: fontRegular, color: nFiles > 0 ? rgb(0.13, 0.55, 0.13) : rgb(0.6, 0.6, 0.6) });
     y -= rowH;
 
     // Status abaixo da linha, em tom menor
@@ -101,11 +103,11 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
   // ── Páginas dos comprovantes ──────────────────────────────────────────────
   for (const item of items) {
-    if (!item.expense.receiptFile) continue;
-    const filePath = getFilePath(item.expense.receiptFile);
-    if (!fileExists(item.expense.receiptFile)) continue;
+   for (const receipt of receiptList(item.expense)) {
+    if (!fileExists(receipt)) continue;
+    const filePath = getFilePath(receipt);
 
-    const ext = item.expense.receiptFile.split(".").pop()?.toLowerCase() ?? "";
+    const ext = receipt.split(".").pop()?.toLowerCase() ?? "";
     const fileBytes = fs.readFileSync(filePath);
 
     if (ext === "pdf") {
@@ -155,6 +157,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         // Imagem inválida — pula
       }
     }
+   }
   }
 
   const pdfBytes = await pdfDoc.save();

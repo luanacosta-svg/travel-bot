@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import Header from "@/components/Header";
 import StatusBadge, { getStatusBorder } from "@/components/StatusBadge";
 import type { TravelRequest, ReimbursementRequest, InvoiceUpload, UserSession } from "@/types";
+import { receiptList } from "@/lib/receipts";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("pt-BR", {
@@ -275,17 +276,17 @@ function ReimbursementCard({ req, onDelete }: { req: ReimbursementRequest; onDel
     onDelete();
   }
 
-  async function handleUpload(file: File | null) {
-    if (!file) return;
+  async function handleUpload(files: FileList | null) {
+    if (!files || files.length === 0) return;
     setUploading(true);
     setUploadMsg("");
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      for (const file of Array.from(files)) fd.append("file", file);
       const res = await fetch(`/api/reembolso/${req.id}/upload`, { method: "POST", body: fd });
       const d = await res.json().catch(() => ({}));
       if (res.ok) {
-        setUploadMsg("✅ Comprovante anexado!");
+        setUploadMsg(files.length > 1 ? `✅ ${files.length} comprovantes anexados!` : "✅ Comprovante anexado!");
         onDelete(); // recarrega a lista
       } else {
         setUploadMsg(d.error ?? "Erro ao anexar. Tente novamente.");
@@ -294,9 +295,36 @@ function ReimbursementCard({ req, onDelete }: { req: ReimbursementRequest; onDel
       setUploadMsg("Erro de conexão. Tente novamente.");
     } finally {
       setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
       setTimeout(() => setUploadMsg(""), 5000);
     }
   }
+
+  async function handleRemove(filename: string) {
+    setUploading(true);
+    setUploadMsg("");
+    try {
+      const res = await fetch(`/api/reembolso/${req.id}/upload`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setUploadMsg("✅ Anexo removido.");
+        onDelete();
+      } else {
+        setUploadMsg(d.error ?? "Erro ao remover.");
+      }
+    } catch {
+      setUploadMsg("Erro de conexão. Tente novamente.");
+    } finally {
+      setUploading(false);
+      setTimeout(() => setUploadMsg(""), 5000);
+    }
+  }
+
+  const receipts = receiptList(req.expense);
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex">
       <div className={`w-1.5 flex-shrink-0 ${getStatusBorder(req.status)}`} />
@@ -324,22 +352,38 @@ function ReimbursementCard({ req, onDelete }: { req: ReimbursementRequest; onDel
           <p><span className="text-slate-400">Categoria:</span> <span className="capitalize">{req.expense.category}</span></p>
           <p><span className="text-slate-400">Valor:</span> <span className="font-semibold">{formatCurrency(req.expense.amount)}</span></p>
 
-          {/* Comprovante: mostra status e permite anexar/trocar enquanto pendente */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-slate-400">Comprovante:</span>
-            {req.expense.receiptFile
-              ? <span className="text-green-600 font-medium">✓ anexado</span>
-              : <span className="text-amber-600 font-medium">nenhum</span>}
-            {req.status === "pending" && (
-              <>
-                <input ref={fileRef} type="file" accept="image/*,.pdf" className="hidden"
-                  onChange={(e) => handleUpload(e.target.files?.[0] ?? null)} />
-                <button type="button" disabled={uploading}
-                  onClick={() => fileRef.current?.click()}
-                  className="text-xs font-medium text-orange-500 hover:text-orange-600 border border-orange-200 bg-orange-50 rounded-lg px-3 py-1.5 transition disabled:opacity-50">
-                  {uploading ? "Enviando..." : req.expense.receiptFile ? "📎 Trocar comprovante" : "📎 Anexar comprovante"}
-                </button>
-              </>
+          {/* Comprovantes: lista anexos e permite adicionar/remover enquanto pendente */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-slate-400">Comprovantes:</span>
+              {receipts.length > 0
+                ? <span className="text-green-600 font-medium">✓ {receipts.length} anexado{receipts.length > 1 ? "s" : ""}</span>
+                : <span className="text-amber-600 font-medium">nenhum</span>}
+              {req.status === "pending" && (
+                <>
+                  <input ref={fileRef} type="file" accept="image/*,.pdf" multiple className="hidden"
+                    onChange={(e) => handleUpload(e.target.files)} />
+                  <button type="button" disabled={uploading}
+                    onClick={() => fileRef.current?.click()}
+                    className="text-xs font-medium text-orange-500 hover:text-orange-600 border border-orange-200 bg-orange-50 rounded-lg px-3 py-1.5 transition disabled:opacity-50">
+                    {uploading ? "Enviando..." : "📎 Adicionar comprovante"}
+                  </button>
+                </>
+              )}
+            </div>
+            {receipts.length > 0 && (
+              <ul className="space-y-1">
+                {receipts.map((f, i) => (
+                  <li key={f} className="flex items-center gap-2 text-xs text-slate-500">
+                    <span>📄 Anexo {i + 1}</span>
+                    {req.status === "pending" && (
+                      <button type="button" disabled={uploading} onClick={() => handleRemove(f)}
+                        className="text-red-400 hover:text-red-600 font-medium disabled:opacity-50"
+                        title="Remover este anexo">✕ remover</button>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
           {uploadMsg && <p className={`text-xs font-medium ${uploadMsg.startsWith("✅") ? "text-green-600" : "text-red-500"}`}>{uploadMsg}</p>}

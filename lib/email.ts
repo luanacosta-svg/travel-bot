@@ -4,6 +4,7 @@ import type { TravelRequest, ReimbursementRequest, InvoiceUpload } from "@/types
 
 const MONTH_NAMES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 import { getFilePath, fileExists } from "@/lib/fileUpload";
+import { receiptList } from "@/lib/receipts";
 
 function createTransport() {
   return nodemailer.createTransport({
@@ -178,7 +179,7 @@ export async function sendReimbursementBatchNotification(items: ReimbursementReq
       <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-transform:capitalize;">${item.expense.category}</td>
       <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">${item.expense.date}</td>
       <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">${amt}</td>
-      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:center;">${item.expense.receiptFile ? "📎" : "—"}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:center;">${receiptList(item.expense).length > 0 ? "📎" : "—"}</td>
     </tr>`;
   }).join("");
 
@@ -215,12 +216,15 @@ export async function sendReimbursementBatchNotification(items: ReimbursementReq
 
   const attachments: { filename: string; content: Buffer }[] = [];
   for (const item of items) {
-    if (item.expense.receiptFile && fileExists(item.expense.receiptFile)) {
+    const receipts = receiptList(item.expense);
+    receipts.forEach((receipt, idx) => {
+      if (!fileExists(receipt)) return;
+      const suffix = receipts.length > 1 ? `-${idx + 1}` : "";
       attachments.push({
-        filename: `comprovante-${item.expense.description.replace(/\s+/g, "-").slice(0, 30)}.${item.expense.receiptFile.split(".").pop()}`,
-        content: fs.readFileSync(getFilePath(item.expense.receiptFile)),
+        filename: `comprovante-${item.expense.description.replace(/\s+/g, "-").slice(0, 30)}${suffix}.${receipt.split(".").pop()}`,
+        content: fs.readFileSync(getFilePath(receipt)),
       });
-    }
+    });
   }
 
   const subject = items.length === 1

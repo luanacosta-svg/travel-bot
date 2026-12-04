@@ -37,6 +37,8 @@ export interface ReimbursementRequest {
     date: string;
     amount: number;
     receiptFile?: string;
+    // Vários comprovantes; receiptFile é mantido para dados antigos
+    receiptFiles?: string[];
   };
   batchId?: string;
   adminNote?: string;
