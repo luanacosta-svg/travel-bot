@@ -135,8 +135,9 @@ function BulkActionBar({
                   {saving ? <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin inline-block" /> : "✗"} Recusar
                 </button>
               )}
-              {hasApproved && (
+              {(hasPending || hasApproved) && (
                 <button onClick={() => onAction("paid")} disabled={saving}
+                  title="Marca como pago direto, mesmo sem aprovar antes"
                   className="bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white text-sm font-semibold px-4 py-2 rounded-xl transition flex items-center gap-1.5">
                   {saving ? <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin inline-block" /> : "💸"} Marcar pago
                 </button>
@@ -156,8 +157,9 @@ function BulkActionBar({
                   {saving ? <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin inline-block" /> : "✗"} Recusar
                 </button>
               )}
-              {hasReceived && (
+              {(hasPending || hasReceived) && (
                 <button onClick={() => onAction("paid")} disabled={saving}
+                  title="Marca como paga direto, mesmo sem confirmar recebimento antes"
                   className="bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white text-sm font-semibold px-4 py-2 rounded-xl transition flex items-center gap-1.5">
                   {saving ? <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin inline-block" /> : "💰"} Marcar pago
                 </button>
